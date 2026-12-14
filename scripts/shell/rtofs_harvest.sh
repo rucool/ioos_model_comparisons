@@ -13,7 +13,7 @@ source ~/miniconda3/etc/profile.d/conda.sh
 # exists on the server (it needs pyyaml + pydantic for config/rtofs.yml).
 conda activate hurricane
 # python /home/hurricaneadm/scripts/grab_rtofs.py >> $logfile
-python /home/hurricaneadm/scripts/ioos_model_comparisons/scripts/harvest/grab_rtofs_aws.py >> $logfile
+python /home/hurricaneadm/scripts/ioos_model_comparisons/scripts/harvest/grab_rtofs_aws.py >> $logfile 2>&1
 
 conda deactivate
 

@@ -12,7 +12,7 @@ source ~/miniconda3/etc/profile.d/conda.sh
 conda activate model_comps
 export PYPROJ_GLOBAL_CONTEXT=ON
 export MPLBACKEND=agg
-python /home/hurricaneadm/scripts/temp/ioos_model_comparisons/scripts/maps/models/synchronous/surface_current_contour_gom.py >> $logfile
+python /home/hurricaneadm/scripts/temp/ioos_model_comparisons/scripts/maps/models/synchronous/surface_current_contour_gom.py >> $logfile 2>&1
 conda deactivate
 
 echo ---------------- End ------------------------ >> $logfile

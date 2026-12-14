@@ -61,8 +61,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
-from tqdm import tqdm
 
+from ioos_model_comparisons.download import download_file
 from ioos_model_comparisons.hycom.rtofs_binary import (
     process_rtofs_region,
     read_archive_time,
@@ -77,48 +77,6 @@ BASE_URL = "https://noaa-nws-rtofs-pds.s3.amazonaws.com"
 # in unpack_if_gzipped() rather than by extension.
 NOMADS_URL = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtofs/prod"
 FORECAST_HOURS = ["f06", "f12", "f18", "f24"]
-
-
-def download_file(url, destination, retries=3):
-    if destination.exists() and destination.stat().st_size > 0:
-        print(f"  {destination.name} already exists. Skipping.")
-        return True
-
-    attempt = 0
-    while attempt < retries:
-        try:
-            with requests.get(url, stream=True, timeout=30) as r:
-                r.raise_for_status()
-                total_size = int(r.headers.get("content-length", 0))
-                with open(destination, "wb") as f, tqdm(
-                    total=total_size, unit="B", unit_scale=True,
-                    desc=f"  {destination.name}",
-                ) as bar:
-                    for chunk in r.iter_content(1024):
-                        f.write(chunk)
-                        bar.update(len(chunk))
-
-                if total_size and os.path.getsize(destination) != total_size:
-                    print(f"  Incomplete download, retrying... ({attempt + 1}/{retries})")
-                    attempt += 1
-                    continue
-                return True
-        except requests.exceptions.HTTPError as e:
-            status = e.response.status_code if e.response is not None else None
-            if status is not None and 400 <= status < 500:
-                print(f"  Not available ({status}): {url}")
-                break
-            print(f"  Error: {e}, retrying... ({attempt + 1}/{retries})")
-            attempt += 1
-        except requests.exceptions.RequestException as e:
-            print(f"  Error: {e}, retrying... ({attempt + 1}/{retries})")
-            attempt += 1
-
-    if attempt >= retries:
-        print(f"  Failed after {retries} attempts: {url}")
-    if destination.exists():
-        destination.unlink()
-    return False
 
 
 def extract_tgz(tgz_path, output_dir):

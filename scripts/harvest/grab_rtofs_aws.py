@@ -1,11 +1,9 @@
-import requests
-from tqdm import tqdm
 from pathlib import Path
 import pandas as pd
 import os
 from datetime import datetime, timedelta
-import requests
 
+from ioos_model_comparisons.download import download_file
 from ioos_model_comparisons.registry import load_registry
 
 # Sources, destinations and the file list all come from
@@ -45,46 +43,6 @@ def generate_date_strs(days=2):
     """
     return [(datetime.now() - timedelta(days=x)).strftime('%Y-%m-%d') for x in range(days)]
 
-
-def download_file(url, destination, retries=3):
-    """Attempt to download a single file from `url`.
-
-    Returns True on success, False if every retry failed (e.g. the file
-    doesn't exist at this URL) so the caller can try a fallback source.
-    """
-    # Check if the file has already been downloaded and is not empty
-    if destination.exists() and destination.stat().st_size > 0:
-        print(f"{destination.name} already exists and is not empty. Skipping download.")
-        return True
-
-    attempt = 0
-    while attempt < retries:
-        try:
-            with requests.get(url, stream=True, timeout=(10, 300)) as r:
-                r.raise_for_status()
-                total_size = int(r.headers.get('content-length', 0))
-
-                with open(destination, 'wb') as file, tqdm(total=total_size, unit='B', unit_scale=True, desc=destination.name) as progress_bar:
-                    for chunk in r.iter_content(1024):  # 1 Kibibyte chunks
-                        file.write(chunk)
-                        progress_bar.update(len(chunk))
-
-            # Verify download size
-            downloaded_size = os.path.getsize(destination)
-            if downloaded_size == total_size:
-                print(f"Successfully downloaded {destination.name}")
-                return True
-            else:
-                print(f"Download failed or file is incomplete, trying again... {attempt + 1}/{retries}")
-        except requests.exceptions.HTTPError as e:
-            print(f"{url} returned an error: {e}")
-            break  # file isn't there / server error - retrying won't help
-
-        attempt += 1
-
-    if destination.exists():
-        os.remove(destination)
-    return False
 
 def download_rtofs_data(date_str, prod=True):
     date = pd.to_datetime(date_str)

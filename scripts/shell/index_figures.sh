@@ -52,7 +52,7 @@ if [ -z "$PYTHON" ]; then
         fi
     done
     conda activate "${CONDA_ENV:-model_comps}" >> $logfile 2>&1 \
-        || echo "ERROR: could not activate conda env ${CONDA_ENV:-model_comps}" >> $logfile
+        || echo "ERROR: could not activate conda env ${CONDA_ENV:-model_comps}" >> $logfile 2>&1
     PYTHON=python
 fi
 echo "python: $(command -v "$PYTHON")" >> $logfile

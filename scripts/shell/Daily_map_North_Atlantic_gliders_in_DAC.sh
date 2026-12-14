@@ -10,7 +10,7 @@ date >> $logfile
 
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate hurricane
-python /home/hurricaneadm/scripts/Daily_glider_models_comparisons/realtime/Daily_map_North_Atlantic_gliders_in_DAC.py >> $logfile
+python /home/hurricaneadm/scripts/Daily_glider_models_comparisons/realtime/Daily_map_North_Atlantic_gliders_in_DAC.py >> $logfile 2>&1
 conda deactivate
 
 echo ---------------- End ------------------------ >> $logfile

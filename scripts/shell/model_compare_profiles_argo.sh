@@ -10,7 +10,7 @@ date >> $logfile
 
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate hurricanes
-python /home/hurricaneadm/scripts/hurricanes/scripts/profiles/argo/synchronous/argo_profile_model_comparisons.py >> $logfile
+python /home/hurricaneadm/scripts/hurricanes/scripts/profiles/argo/synchronous/argo_profile_model_comparisons.py >> $logfile 2>&1
 conda deactivate
 
 echo ---------------- End ------------------------ >> $logfile
