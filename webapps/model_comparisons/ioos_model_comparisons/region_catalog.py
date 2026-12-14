@@ -23,7 +23,7 @@ import logging
 import time
 
 from ioos_model_comparisons.db import apply_colorbar_overrides
-from ioos_model_comparisons.regions import region_config
+from ioos_model_comparisons.regions import currents_depth_average, region_config
 from ioos_model_comparisons.registry import load_registry
 
 logger = logging.getLogger(__name__)
@@ -102,6 +102,10 @@ def build_region_info():
         if currents.get("bool"):
             variables.append("currents")
             depths["currents"] = _fmt_depths(currents.get("depths") or [])
+            rng = currents_depth_average(currents)
+            if rng:
+                # Depth-averaged map, listed after the single depths ("0-1000m").
+                depths["currents"].append(f"{rng[0]}-{rng[1]}m")
 
         info[name] = {"variables": variables, "depths": depths,
                       "key": key, "folder": cfg.get("folder")}

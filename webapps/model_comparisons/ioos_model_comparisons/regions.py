@@ -68,3 +68,28 @@ def region_config(regions=None, model=None):
             f"underscores, e.g. 'mexico_pacific')."
         )
     return OrderedDict(_restore_tuples(reg.region_defaults(hits[-1])))
+
+
+def currents_depth_average(currents):
+    """(min_depth, max_depth) of the region's depth-averaged currents map, or
+    None. Configured as currents.depth_average.range in the region YAML."""
+    if not currents or not currents.get("bool"):
+        return None
+    dav = currents.get("depth_average")
+    if not dav or not dav.get("range"):
+        return None
+    lo, hi = dav["range"]
+    return int(lo), int(hi)
+
+
+def currents_plot_depths(currents):
+    """Depth tokens of every currents map a region gets: its configured depths
+    (ints) plus, when depth_average is set, a "<min>-<max>" string. Each token
+    names its files: currents_{token}m/..._currents-{token}m_<m1>-vs-<m2>.png."""
+    if not currents or not currents.get("bool"):
+        return []
+    tokens = list(currents.get("depths") or [])
+    rng = currents_depth_average(currents)
+    if rng:
+        tokens.append(f"{rng[0]}-{rng[1]}")
+    return tokens

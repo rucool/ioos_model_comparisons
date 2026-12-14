@@ -84,6 +84,9 @@ class FigureMeta:
         ocean_heat_content, ..."""
         if self.family == "ohc":
             return "ocean_heat_content"
+        rng = (self.extra or {}).get("depth_range")
+        if self.variable and rng and self.family == "map":
+            return f"{self.variable}_{rng[0]}-{rng[1]}m"
         if self.variable and self.depth is not None and self.family in ("map", "sst"):
             return f"{self.variable}_{self.depth}m"
         return None
@@ -106,6 +109,10 @@ _RE_MAP_SINGLE = re.compile(
 _RE_CURRENTS = re.compile(
     rf"^maps/(?P<folder>[^/]+)/currents_(?P<d>\d+)m/(?:{_YM})?"
     rf"(?P<slug>[^/]+)_(?P<ts>{_TS})_currents-(?P=d)m_(?P<m1>{_TOK_LAZY})-vs-(?P<m2>{_TOK})\.png$")
+# Depth-averaged currents: currents_0-1000m/.../<folder>_<ts>_currents-0-1000m_<m1>-vs-<m2>.png
+_RE_CURRENTS_AVG = re.compile(
+    rf"^maps/(?P<folder>[^/]+)/currents_(?P<lo>\d+)-(?P<hi>\d+)m/{_YM}"
+    rf"(?P<slug>[^/]+)_(?P<ts>{_TS})_currents-(?P=lo)-(?P=hi)m_(?P<m1>{_TOK_LAZY})-vs-(?P<m2>{_TOK})\.png$")
 _RE_OHC = re.compile(
     rf"^maps/(?P<folder>[^/]+)/ocean_heat_content/{_YM}"
     rf"(?P<slug>[^/]+)_(?P<ts>{_TS})_heat_content_(?P<models>[a-z0-9() -]+)\.png$")
@@ -184,6 +191,14 @@ def _parse(p: str) -> FigureMeta | None:
                 depth=int(m["d"]), valid_time=_ts(m["ts"]),
                 models=(_norm_model(m["m1"]), _norm_model(m["m2"])),
                 extra={"slug": m["slug"], "tokens": [m["m1"], m["m2"]], "dated_dirs": bool(m["y"])})
+        m = _RE_CURRENTS_AVG.match(p)
+        if m:
+            return FigureMeta(
+                family="map", product="streamplot", region=m["folder"], variable="currents",
+                depth=None, valid_time=_ts(m["ts"]),
+                models=(_norm_model(m["m1"]), _norm_model(m["m2"])),
+                extra={"slug": m["slug"], "tokens": [m["m1"], m["m2"]],
+                       "depth_range": [int(m["lo"]), int(m["hi"])]})
         m = _RE_MAP_SINGLE.match(p)
         if m:
             return FigureMeta(
@@ -261,8 +276,10 @@ def build(meta: FigureMeta) -> str:
         slug = x.get("slug") or region_slug(meta.region, "currents")
         toks = x.get("tokens") or list(meta.models)
         dirs = ym if x.get("dated_dirs", True) else ""
-        return (f"maps/{meta.region}/currents_{meta.depth}m/{dirs}"
-                f"{slug}_{ts}_currents-{meta.depth}m_{'-vs-'.join(toks)}.png")
+        rng = x.get("depth_range")
+        d = f"{rng[0]}-{rng[1]}" if rng else meta.depth
+        return (f"maps/{meta.region}/currents_{d}m/{dirs}"
+                f"{slug}_{ts}_currents-{d}m_{'-vs-'.join(toks)}.png")
     if meta.product in ("ohc", "ohc_single"):
         slug = x.get("slug") or meta.region
         return (f"maps/{meta.region}/ocean_heat_content/{ym}"

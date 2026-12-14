@@ -42,7 +42,7 @@ from ioos_model_comparisons.plotting import (
     plot_sst,
     region_transform,
 )
-from ioos_model_comparisons.regions import region_config
+from ioos_model_comparisons.regions import currents_plot_depths, region_config
 from ioos_model_comparisons.db import (
     apply_colorbar_overrides,
     ensure_plot_index,
@@ -274,7 +274,7 @@ def _restrict_to_surface_currents(region):
     if not currents or not currents.get('bool') or 0 not in currents.get('depths', []):
         return region
     region = dict(region)
-    region['currents'] = {**currents, 'depths': [0]}
+    region['currents'] = {**currents, 'depths': [0], 'depth_average': None}
     return region
 
 
@@ -944,7 +944,7 @@ def _expected_outputs(ctime, region) -> set:
             stream_pairs.append(('rtofs', 'eccofs'))
 
         for m1, m2 in stream_pairs:
-            for depth in region['currents']['depths']:
+            for depth in currents_plot_depths(region['currents']):
                 d = base / f"currents_{depth}m" / t.strftime('%Y/%m')
                 _need(d / f'{folder}_{tstr}_currents-{depth}m_{m1}-vs-{m2}.png')
 
@@ -1009,7 +1009,7 @@ def _expected_plot_keys(ctime, region) -> set:
         if plot_rtofs and plot_eccofs and region['folder'] not in ECCOFS_EXCLUDED_REGIONS and _is_eccofs_hour(ctime):
             stream_pairs.append(('rtofs', 'eccofs'))
         for m1, m2 in stream_pairs:
-            for depth in region['currents']['depths']:
+            for depth in currents_plot_depths(region['currents']):
                 keys.add((rname, tstr_k, "streamplot", "currents", depth, m1, m2))
 
     # Skipped entirely under --currents-only.
@@ -1033,7 +1033,7 @@ def _sp_records(region, ts_dt, m1, m2):
     return [
         {"region": region['name'], "timestamp": ts_dt, "plot_type": "streamplot",
          "variable": "currents", "depth": depth, "model1": m1, "model2": m2}
-        for depth in region['currents']['depths']
+        for depth in currents_plot_depths(region['currents'])
     ]
 
 

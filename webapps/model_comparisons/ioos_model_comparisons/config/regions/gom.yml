@@ -30,6 +30,9 @@ variables:
 currents:
   bool: true
   depths: [0]
+  depth_average:      # 0-1000 m (or to the bottom) mean, Redwing method; see calc.depth_average_uv
+    range: [0, 1000]
+    limits: [0, 1.0, 0.05]
   limits: [0, 1.5, 0.1]
   coarsen:
     rtofs: 7

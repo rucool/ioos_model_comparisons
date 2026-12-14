@@ -41,6 +41,7 @@ from ioos_model_comparisons.platforms import (
     get_argo_floats_by_time,
 )
 from ioos_model_comparisons.plotting import (
+    GUAM_REGION_MARKERS,
     cmaps,
     map_add_currents,
     map_add_eez,
@@ -128,21 +129,25 @@ def _init_guam_axis(ax, extent, bathy=None, label_left=True, label_right=False):
         except Exception as e:
             logger.warning(f"Bathymetry render failed: {e}")
 
-    h_marker, = ax.plot(
-        144.73, 13.41,
-        marker='D', markersize=9,
-        markeredgecolor='red', markeredgewidth=2,
-        color='None',
-        transform=DATA_PROJECTION,
-        zorder=10000,
-        label='Guam',
-    )
-    leg = ax.legend(handles=[h_marker], loc='lower right', fontsize=10,
+    h_markers = []
+    for m in GUAM_REGION_MARKERS:
+        h_marker, = ax.plot(
+            m['lon'], m['lat'],
+            marker=m['marker'], markersize=9,
+            markeredgecolor='red', markeredgewidth=2,
+            color='None',
+            transform=DATA_PROJECTION,
+            zorder=10000,
+            label=m['label'],
+        )
+        h_markers.append(h_marker)
+    leg = ax.legend(handles=h_markers, loc='lower right', fontsize=10,
                     framealpha=0.8, edgecolor='black')
     leg.set_zorder(10000)
 
-    ax.set_xticks(np.arange(130, 161, 10), crs=DATA_PROJECTION)
-    ax.set_xticks(np.arange(130, 161, 5), minor=True, crs=DATA_PROJECTION)
+    lon0, lon1 = np.ceil(extent[0] / 5) * 5, np.floor(extent[1] / 5) * 5
+    ax.set_xticks(np.arange(np.ceil(lon0 / 10) * 10, lon1 + 1, 10), crs=DATA_PROJECTION)
+    ax.set_xticks(np.arange(lon0, lon1 + 1, 5), minor=True, crs=DATA_PROJECTION)
     ax.set_yticks(np.arange(5, 26, 5), crs=DATA_PROJECTION)
     ax.set_yticks(np.arange(5, 26, 5), minor=True, crs=DATA_PROJECTION)
 

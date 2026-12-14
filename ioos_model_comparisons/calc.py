@@ -367,6 +367,89 @@ def depth_averaged_current_vectorized(depths, u_currents, v_currents):
     return depth_averaged_u_current, depth_averaged_v_current
 
 
+def depth_average_uv(ds, min_depth=0.0, max_depth=1000.0, depth_step=1.0):
+    """Depth-averaged u/v over [min_depth, max_depth] for a gridded dataset.
+
+    Same method as the Redwing scripts (compute_depth_avg_currents in
+    scripts/redwing/glider_da-currents_maps_guam.py): linearly interpolate
+    each column onto a uniform `depth_step` grid, then take the NaN-skipping
+    mean. Below the seafloor the model is NaN, so in water shallower than
+    max_depth the average covers only the wet part of the column.
+
+    Two differences from that code, both deliberate:
+      - it interpolates one target depth at a time and keeps a running sum,
+        instead of building a (n_target, ny, nx) array (1001 levels x a whole
+        region is gigabytes);
+      - the model level just below max_depth is kept, so a model without a
+        level at exactly max_depth (CMEMS: 902 m, 1046 m) still averages to
+        max_depth rather than stopping at its last level above it.
+
+    `ds` needs u and v (data variables or coordinates) on a 'depth'
+    dimension; extra dimensions (time, y/x or lat/lon) are carried through.
+    Returns an xr.Dataset with u and v (no depth dimension) and the original
+    attrs, or None when the data has no usable depth range.
+    """
+    if ds is None or "u" not in ds.variables or "v" not in ds.variables:
+        return None
+    if "depth" not in ds["u"].dims or "depth" not in ds["v"].dims:
+        return None
+
+    out = {}
+    used = None
+    for name in ("u", "v"):
+        da = ds[name]
+        depth_vals = np.asarray(da["depth"].values, dtype=float)
+        if depth_vals.size and np.all(depth_vals <= 0):
+            da = da.assign_coords(depth=np.abs(depth_vals))
+        da = da.sortby("depth")
+        z = np.asarray(da["depth"].values, dtype=float)
+        if z.size < 2:
+            return None
+
+        start = max(float(min_depth), float(np.nanmin(z)))
+        end = min(float(max_depth), float(np.nanmax(z)))
+        if end <= start:
+            return None
+
+        # Levels spanning [start, end], plus the one just past `end` so the
+        # last target depths can be interpolated.
+        lo = int(np.searchsorted(z, start, side="right")) - 1
+        hi = int(np.searchsorted(z, end, side="left"))
+        lo, hi = max(lo, 0), min(hi, z.size - 1)
+        da = da.isel(depth=slice(lo, hi + 1)).transpose("depth", ...)
+        z = z[lo:hi + 1]
+        values = np.asarray(da.values, dtype=np.float64)
+
+        targets = np.arange(start, end + depth_step / 2, depth_step)
+        total = np.zeros(values.shape[1:])
+        count = np.zeros(values.shape[1:])
+        for t in targets:
+            k = min(max(int(np.searchsorted(z, t, side="right")) - 1, 0), z.size - 2)
+            w = (t - z[k]) / (z[k + 1] - z[k])
+            if w <= 0:
+                val = values[k]
+            elif w >= 1:
+                val = values[k + 1]
+            else:
+                val = (1 - w) * values[k] + w * values[k + 1]
+            ok = np.isfinite(val)
+            total[ok] += val[ok]
+            count[ok] += 1
+
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean = np.where(count > 0, total / np.maximum(count, 1), np.nan)
+        template = da.isel(depth=0, drop=True)
+        out[name] = xr.DataArray(mean.astype(np.float32), dims=template.dims,
+                                 coords={c: v for c, v in template.coords.items()
+                                         if c not in ("u", "v")})
+        used = (start, end)
+
+    result = xr.Dataset(out)
+    result.attrs = dict(ds.attrs)
+    result.attrs["depth_average"] = {"min": used[0], "max": used[1], "step": float(depth_step)}
+    return result
+
+
 # def depth_interpolate(
 #     df,
 #     depth_var="depth",

@@ -39,7 +39,7 @@ from ioos_model_comparisons.platforms import (
     get_active_gliders,
     get_argo_floats_by_time,
 )
-from ioos_model_comparisons.plotting import plot_ohc_all_models
+from ioos_model_comparisons.plotting import GUAM_REGION_MARKERS, plot_ohc_all_models
 from ioos_model_comparisons.regions import region_config
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -385,7 +385,7 @@ def process_time(ctime):
                 ohc_min=0,
                 ohc_max=150,
                 ohc_stride=10,
-                location_marker=dict(lon=144.73, lat=13.41, label='Guam'),
+                location_marker=GUAM_REGION_MARKERS,
                 bathy_contour_labels=False,
             )
             plots_generated.append(f"{region_key} | OHC | ESPC vs CMEMS")

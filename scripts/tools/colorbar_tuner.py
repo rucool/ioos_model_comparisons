@@ -46,6 +46,7 @@ still runs locally (it needs a real display). Use a local port other than
 """
 
 import argparse
+import copy
 import os
 import re
 import sys
@@ -354,6 +355,16 @@ def _save_to_mongo(region_key, var_name, depth, limits, model="rtofs"):
             print(f"  Saved -> hurricanes.region_configs[{region_key}].currents.limits_by_depth[{depth}] (model={model})")
             return
 
+        # Same whole-key rule as currents above: a doc that holds only real
+        # overrides (after unseed_region_overrides.py) may lack 'variables'
+        # or 'sea_surface_height' entirely. Start from the YAML defaults, or
+        # saving one temperature depth would store a 'variables' with nothing
+        # else in it and hide every other depth and all of salinity.
+        top = "variables" if var_name in ("temperature", "salinity") else "sea_surface_height"
+        if top not in doc:
+            base = region_config(region_key).get(top)
+            doc[top] = copy.deepcopy(base) if base is not None else ({} if top == "variables" else [])
+
         if var_name in ("temperature", "salinity"):
             lst = doc.setdefault("variables", {}).setdefault(var_name, [])
             set_field = f"variables.{var_name}"
@@ -368,7 +379,9 @@ def _save_to_mongo(region_key, var_name, depth, limits, model="rtofs"):
         else:
             lst.append({"depth": depth, "limits": limits})
 
-        collection.update_one(query, {"$set": {set_field: lst}}, upsert=True)
+        # $set the whole top-level key so YAML defaults backfilled above are
+        # stored too (a dotted variables.<var> path would drop them).
+        collection.update_one(query, {"$set": {top: doc[top]}}, upsert=True)
         print(f"  Saved -> hurricanes.region_configs[{region_key}].{set_field} (model={model})")
     except Exception as exc:
         print(f"  MongoDB save failed: {exc}")

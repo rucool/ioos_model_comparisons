@@ -366,16 +366,22 @@ class Registry:
                 valid_time=valid_time, models=tuple(t.lower() for t in tokens),
                 extra={"slug": region_name if combined else region_folder})
             return fn.build(meta)
-        m = re.fullmatch(r"(?P<var>[a-z_]+)_(?P<d>\d+)m", var_depth or "")
+        m = re.fullmatch(r"(?P<var>[a-z_]+)_(?:(?P<lo>\d+)-(?P<hi>\d+)|(?P<d>\d+))m", var_depth or "")
         if not m:
             return None
-        var, depth = m["var"], int(m["d"])
+        var = m["var"]
+        depth = int(m["d"]) if m["d"] is not None else None
+        extra = {"slug": fn.region_slug(region_folder, var), "tokens": tokens}
+        if m["lo"] is not None:
+            if var != "currents":
+                return None
+            extra["depth_range"] = [int(m["lo"]), int(m["hi"])]
         product = "streamplot" if var == "currents" else (
             "sst" if any(self.models[x].kind == "satellite" for x in comp.models) else "model_comparison")
         meta = fn.FigureMeta(
             family="map", product=product, region=region_folder, variable=var, depth=depth,
             valid_time=valid_time, models=tuple(t.lower() for t in tokens),
-            extra={"slug": fn.region_slug(region_folder, var), "tokens": tokens})
+            extra=extra)
         return fn.build(meta)
 
     def model_for_token(self, token):

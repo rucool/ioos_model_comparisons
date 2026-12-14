@@ -30,6 +30,27 @@ Then commit. Plot scripts pick the change up on the next run after a
    covers the Atlantic.
 4. Add the key to the plot script or cron `--regions` list that should draw it.
 
+### Currents
+
+`currents.depths` lists the depths that get a streamplot map. Each depth's
+colorbar is `currents.limits_by_depth[<depth>]`, or `currents.limits` if that
+depth has no entry. `currents.depth_average` adds one more map, the mean
+current over a depth range:
+
+```yaml
+currents:
+  depths: [0, 200, 800]
+  depth_average:
+    range: [0, 1000]          # metres; in shallower water, surface to bottom
+    limits: [0, 0.5, 0.05]
+```
+
+It uses the Redwing scripts' method (`calc.depth_average_uv`): each column
+is interpolated to 1 m steps and averaged. The maps are saved as
+`currents_0-1000m/.../<folder>_<ts>_currents-0-1000m_<m1>-vs-<m2>.png`. The
+portal lists "0-1000m" after the single depths. Remove the key to stop
+drawing the map. Every region that plots currents has it, at 0–1000 m.
+
 `region_config("<key>")` now returns it, and `region_catalog.ALL_REGIONS`,
 the `/regions` editor and the portal's region list include it automatically.
 

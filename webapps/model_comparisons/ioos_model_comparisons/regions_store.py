@@ -189,6 +189,18 @@ def validate(doc):
                         except (TypeError, ValueError):
                             errors.append(f"currents.limits_by_depth: key {k!r} is not a depth")
                         _check_limits(f"currents.limits_by_depth[{k}]", lim, errors)
+            dav = cur.get("depth_average")
+            if dav is not None:
+                if not isinstance(dav, dict):
+                    errors.append("currents.depth_average: must be an object with range (and limits)")
+                else:
+                    rng = dav.get("range")
+                    if (not isinstance(rng, (list, tuple)) or len(rng) != 2
+                            or not all(_num(x) for x in rng) or not 0 <= rng[0] < rng[1]):
+                        errors.append(f"currents.depth_average.range: must be [min_depth, max_depth] "
+                                      f"with 0 <= min < max, got {rng!r}")
+                    if dav.get("limits") is not None:
+                        _check_limits("currents.depth_average.limits", dav["limits"], errors)
 
     fig = doc.get("figure")
     if isinstance(fig, dict) and "figsize" in fig:

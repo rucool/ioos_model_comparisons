@@ -19,7 +19,7 @@ from ioos_model_comparisons.plotting import (
     plot_model_region_comparison_streamplot,
     plot_sst
 )
-from ioos_model_comparisons.regions import region_config
+from ioos_model_comparisons.regions import currents_plot_depths, region_config
 from ioos_model_comparisons.db import (
     apply_colorbar_overrides,
     ensure_plot_index,
@@ -190,7 +190,7 @@ def _expected_plot_keys(ctime, region) -> set:
             for de in depth_list:
                 keys.add((rname, tstr_k, "model_comparison", k, de['depth'], m1, m2))
         if region['currents']['bool']:
-            for depth in region['currents']['depths']:
+            for depth in currents_plot_depths(region['currents']):
                 keys.add((rname, tstr_k, "streamplot", "currents", depth, m1, m2))
 
     if plot_rtofs and sst_sorted is not None:
@@ -211,7 +211,7 @@ def _sp_records(region, ts_dt, m1, m2):
     return [
         {"region": region['name'], "timestamp": ts_dt, "plot_type": "streamplot",
          "variable": "currents", "depth": depth, "model1": m1, "model2": m2}
-        for depth in region['currents']['depths']
+        for depth in currents_plot_depths(region['currents'])
     ]
 
 

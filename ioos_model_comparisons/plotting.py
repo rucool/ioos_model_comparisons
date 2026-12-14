@@ -28,7 +28,8 @@ import xarray as xr
 
 from cool_maps.plot import add_bathymetry, add_features, add_ticks, create
 import ioos_model_comparisons.configs as conf
-from ioos_model_comparisons.calc import categorical_cmap
+from ioos_model_comparisons.calc import categorical_cmap, depth_average_uv
+from ioos_model_comparisons.regions import currents_depth_average, currents_plot_depths
 from oceans.ocfis import spdir2uv, uv2spdir
 from shapely.geometry.polygon import LinearRing
 import cartopy.mpl.ticker as cticker
@@ -67,6 +68,36 @@ def region_transform(extent):
         map=ccrs.Mercator(central_longitude=central_longitude),
         data=ccrs.PlateCarree(),
     )
+
+
+# Reference-location markers drawn on Guam-region maps (open red symbols,
+# shapes chosen to stay distinct from the Argo/glider markers).
+GUAM_REGION_MARKERS = [
+    dict(lon=144.73, lat=13.41, label='Guam', marker='D'),
+    dict(lon=134.48, lat=7.40, label='Palau', marker='s'),
+]
+
+
+def add_location_markers(axes, markers=GUAM_REGION_MARKERS, markersize=12,
+                         legend_markersize=None, legend_zorder=None):
+    """Draw open red reference markers on each axis, plus a lower-right legend."""
+    if legend_markersize is None:
+        legend_markersize = markersize
+    style = dict(markeredgecolor='red', markeredgewidth=2, color='None')
+    handles = [
+        mlines.Line2D([], [], marker=m['marker'], markersize=legend_markersize,
+                      linestyle='None', **style)
+        for m in markers
+    ]
+    labels = [m['label'] for m in markers]
+    for ax in axes:
+        for m in markers:
+            ax.plot(m['lon'], m['lat'], marker=m['marker'], markersize=markersize,
+                    transform=ccrs.PlateCarree(), zorder=10000, **style)
+        leg = ax.legend(handles=handles, labels=labels, loc='lower right',
+                        fontsize=10, framealpha=0.8)
+        if legend_zorder is not None:
+            leg.set_zorder(legend_zorder)
 
 
 def _register(path):
@@ -1768,13 +1799,9 @@ def plot_model_region_comparison(ds1, ds2, region,
     plot_regional_assets(ax1, **rargs)
     plot_regional_assets(ax2, **rargs)
 
-    # Add Guam marker
+    # Add Guam/Palau markers
     if region['name'] == 'Guam':
-        ax1.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-        ax2.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-        _guam_handle = mlines.Line2D([], [], marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', linestyle='None')
-        for ax in [ax1, ax2]:
-            ax.legend(handles=[_guam_handle], labels=['Guam'], loc='lower right', fontsize=10, framealpha=0.8)
+        add_location_markers([ax1, ax2])
 
     # Label the subplots
     ax1.set_title(f"{ds1.model} - {time1}", fontsize=16, fontweight="bold")
@@ -3152,9 +3179,15 @@ def currents_colorbar_levels(cdict, depth):
     in metres) first, falling back to the region-wide cdict['limits']. Returns
     None if neither is present, in which case the caller should leave levels
     unset (matplotlib will auto-scale).
+
+    A "<min>-<max>" string depth (see regions.currents_plot_depths) is the
+    depth-averaged map, which uses cdict['depth_average']['limits'].
     """
-    by_depth = cdict.get('limits_by_depth') or {}
-    lims = by_depth.get(depth, cdict.get('limits'))
+    if isinstance(depth, str):
+        lims = (cdict.get('depth_average') or {}).get('limits') or cdict.get('limits')
+    else:
+        by_depth = cdict.get('limits_by_depth') or {}
+        lims = by_depth.get(depth, cdict.get('limits'))
     if lims is None:
         return None
     return np.arange(lims[0], lims[1] + lims[2], lims[2])
@@ -3200,18 +3233,10 @@ def plot_model_region_comparison_streamplot(ds1, ds2, region,
     # fname = '/Users/mikesmith/Downloads/2025-02-03_fronts.mat'
     # data = loadmat(fname)
 
-    # Iterate through the variables to be plotted for each region. 
-    # This dict contains information on what variables and depths to plot. 
-    for depth in cdict['depths']:
+    # One map per configured depth, plus the depth-averaged map when the
+    # region sets currents.depth_average (its token is a "<min>-<max>" string).
+    for depth in currents_plot_depths(cdict):
 
-        print(f"Plotting currents @ {depth}m")
-        ds1_depth = ds1.sel(depth=depth)
-
-        try:
-            ds2_depth = ds2.sel(depth=depth, method='nearest')
-        except:
-            ds2_depth = ds2
-        
         # Plot currents with magnitude and direction
         quiver_dir = path_save / f"currents_{depth}m" / time.strftime('%Y/%m')
         os.makedirs(quiver_dir, exist_ok=True)
@@ -3227,6 +3252,25 @@ def plot_model_region_comparison_streamplot(ds1, ds2, region,
                 continue
             else:
                 print(f"{sname} exists. Overwrite: True. Replotting.")
+
+        if isinstance(depth, str):
+            dmin, dmax = currents_depth_average(cdict)
+            print(f"Plotting depth-averaged currents {dmin}-{dmax} m")
+            ds1_depth = depth_average_uv(ds1, dmin, dmax)
+            ds2_depth = depth_average_uv(ds2, dmin, dmax)
+            if ds1_depth is None or ds2_depth is None:
+                print(f"{sname}: no depth range to average over. Skipping.")
+                continue
+            title = f"Depth-Averaged Currents ({dmin}-{dmax} m)\n"
+        else:
+            print(f"Plotting currents @ {depth}m")
+            ds1_depth = ds1.sel(depth=depth)
+
+            try:
+                ds2_depth = ds2.sel(depth=depth, method='nearest')
+            except:
+                ds2_depth = ds2
+            title = f"Currents ({depth} m)\n"
 
         # Convert u and v radial velocities to magnitude
         _, mag_r = uv2spdir(ds1_depth['u'], ds1_depth['v'])
@@ -3336,14 +3380,9 @@ def plot_model_region_comparison_streamplot(ds1, ds2, region,
         plot_regional_assets(ax1, **rargs)
         plot_regional_assets(ax2, **rargs)
 
-        # Add Guam marker
+        # Add Guam/Palau markers
         if region['name'] == 'Guam':
-            ax1.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-            ax2.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-            _guam_handle = mlines.Line2D([], [], marker='D', markersize=8, markeredgecolor='red', markeredgewidth=2, color='None', linestyle='None')
-            for ax in [ax1, ax2]:
-                _leg = ax.legend(handles=[_guam_handle], labels=['Guam'], loc='lower right', fontsize=10, framealpha=0.8)
-                _leg.set_zorder(20000)
+            add_location_markers([ax1, ax2], legend_markersize=8, legend_zorder=20000)
 
         # Label the subplots
         ax1.set_title(f"{ds1.model.upper()} - {time1_str}", fontsize=16, fontweight="bold")
@@ -3472,8 +3511,6 @@ def plot_model_region_comparison_streamplot(ds1, ds2, region,
             cb.set_label(f'Magnitude (m/s)', fontsize=12, fontweight="bold")
 
         # Create a string for the title of the plot
-        # title_time = time.strftime("%Y-%m-%d %H:%M:%S")
-        title = f"Currents ({depth} m)\n"
         fig.suptitle(title, fontsize=22, fontweight="bold")
 
         # points = [(-75.22321918204588, 35.06592247775561), (-74.45437209443314, 35.612148199326924), (-74.35516601861214, 35.81056035096893), (-74.13195234801489, 35.95936946470042), (-73.83433412055189, 36.083377059476675), (-73.56151741204414, 36.157781616342426), (-72.7926703244314, 36.75301807126843), (-72.71826576756564, 37.025834779776176), (-72.84227336234188, 37.29865148828392), (-72.5942581727894, 37.472262120970676), (-72.32144146428163, 37.64587275365743), (-72.17263235055013, 37.819483386344174), (-71.8998156420424, 38.04269705694143), (-71.47818981980313, 38.16670465171768), (-71.18057159234013, 38.19150617067293), (-70.9077548838324, 38.19150617067293), (-70.53573209950363, 38.09230009485193), (-70.16370931517488, 37.96829250007568), (-69.84128956875665, 37.844284905299425), (-69.41966374651739, 37.79468186738893), (-69.02283944323338, 37.79468186738893), (-68.72522121577039, 37.869086424254675), (-68.27879387457588, 37.918689462165176), (-67.78276349547087, 37.893887943209926), (-67.26193159741064, 37.918689462165176), (-66.81550425621612, 37.96829250007568), (-66.29467235815588, 38.09230009485193), (-65.94745109278239, 38.19150617067293), (-65.69943590322987, 38.38991832231493), (-65.57542830845362, 38.53872743604643), (-65.27781008099063, 38.61313199291218), (-65.10419944830386, 38.73713958768843), (-64.98019185352763, 38.811544144554176), (-64.73217666397514, 38.93555173933043), (-63.83932198158612, 40.27483376291393), (-63.41769615934688, 40.250032243958685), (-62.97126881815237, 40.00201705440618), (-62.50003995800262, 39.62999427007743), (-62.10321565471863, 39.233169966793426), (-61.68158983247937, 38.93555173933043), (-61.35917008606111, 38.761941106643675), (-61.03675033964288, 38.712338068733175), (-60.78873515009036, 38.73713958768843), (-60.639926036358865, 38.78674262559893), (-60.59032299844838, 39.00995629619618), (-60.639926036358865, 39.08436085306193), (-61.061551858598115, 39.33237604261443), (-61.45837616188213, 39.48118515634593), (-61.904803503076614, 39.50598667530118), (-62.351230844271115, 39.70439882694318), (-62.54964299591313, 39.87800945962993), (-62.67365059068936, 40.02681857336143), (-62.822459704420865, 40.250032243958685), (-62.82245970442088, 40.32443680082443), (-62.92166578024187, 40.49804743351118), (-62.822459704420865, 40.74606262306368), (-62.62404755277888, 41.01887933157143), (-62.326429325315864, 41.24209300216869), (-62.028811097852866, 41.31649755903443), (-61.63198679456888, 41.465306672765934), (-61.33436856710586, 41.465306672765934), (-61.086353377553365, 41.26689452112393), (-60.813536669045625, 41.01887933157143), (-60.44151388471686, 40.57245199037693), (-60.06949110038811, 40.10122313022718), (-59.72226983501463, 39.75400186485368), (-59.15183489904386, 39.62999427007743), (-58.755010595759856, 39.53078819425643), (-58.234178697699626, 39.60519275112218), (-58.23417869769961, 39.60519275112218), (-57.71334679963936, 39.60519275112218), (-57.34132401531062, 39.60519275112218), (-57.018904268892356, 39.729200345898434), (-56.994102749937106, 40.10122313022718), (-57.06850730680287, 40.34923831977968), (-57.49013312904211, 40.52284895246643), (-57.93656047023661, 40.721261104108436), (-58.085369583968124, 40.89487173679518), (-58.283781735610106, 41.21729148321343), (-58.35818629247586, 41.490108191721184), (-58.35818629247587, 41.63891730545268), (-58.333384773520606, 41.86213097604993), (-58.13497262187861, 41.961337051870935), (-57.83735439441562, 41.961337051870935), (-57.46533161008686, 42.010940089781435), (-57.06850730680286, 41.83732945709468), (-56.795690598295124, 41.614115786497436), (-56.448469332921604, 41.39090211590018), (-56.101248067548106, 41.192489964258186), (-55.828431359040366, 40.99407781261618)]
@@ -4329,13 +4366,9 @@ def plot_ohc(ds1, ds2, extent, region_name,
     plot_regional_assets(ax1, **rargs)
     plot_regional_assets(ax2, **rargs)
 
-    # Add Guam marker
+    # Add Guam/Palau markers
     if region_name == 'Guam':
-        ax1.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-        ax2.plot(144.73, 13.41, marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', transform=ccrs.PlateCarree(), zorder=10000)
-        _guam_handle = mlines.Line2D([], [], marker='D', markersize=12, markeredgecolor='red', markeredgewidth=2, color='None', linestyle='None')
-        for ax in [ax1, ax2]:
-            ax.legend(handles=[_guam_handle], labels=['Guam'], loc='lower right', fontsize=10, framealpha=0.8)
+        add_location_markers([ax1, ax2])
 
     # Calculate contours
     if limits:
@@ -5198,16 +5231,21 @@ def plot_ohc_all_models(ohc_rtofs, ohc_espc, ohc_cmems, extent, region_name, cti
                    linewidths=1.5, transform=transform["data"], zorder=101)
 
         if location_marker is not None:
-            h_marker, = ax.plot(
-                location_marker['lon'], location_marker['lat'],
-                marker='D', markersize=9,
-                markeredgecolor='red', markeredgewidth=2,
-                color='None',
-                transform=transform["data"],
-                zorder=10000,
-                label=location_marker.get('label', ''),
-            )
-            leg = ax.legend(handles=[h_marker], loc='lower right', fontsize=10,
+            # A dict (one marker) or a list of dicts; each may set 'marker'.
+            markers = location_marker if isinstance(location_marker, list) else [location_marker]
+            h_markers = []
+            for m in markers:
+                h_marker, = ax.plot(
+                    m['lon'], m['lat'],
+                    marker=m.get('marker', 'D'), markersize=9,
+                    markeredgecolor='red', markeredgewidth=2,
+                    color='None',
+                    transform=transform["data"],
+                    zorder=10000,
+                    label=m.get('label', ''),
+                )
+                h_markers.append(h_marker)
+            leg = ax.legend(handles=h_markers, loc='lower right', fontsize=10,
                             framealpha=0.8, edgecolor='black')
             leg.set_zorder(10000)
 
