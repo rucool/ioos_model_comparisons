@@ -5,7 +5,7 @@
 order: 24
 name: Guam
 folder: guam
-extent: [119.75, 160.25, 4.75, 25.25]
+extent: [119.75, 160.25, -0.25, 25.25]   # equator to 25N, 120E (Palau) to 160E
 figure:
   legend:
     columns: 10

@@ -148,8 +148,9 @@ def _init_guam_axis(ax, extent, bathy=None, label_left=True, label_right=False):
     lon0, lon1 = np.ceil(extent[0] / 5) * 5, np.floor(extent[1] / 5) * 5
     ax.set_xticks(np.arange(np.ceil(lon0 / 10) * 10, lon1 + 1, 10), crs=DATA_PROJECTION)
     ax.set_xticks(np.arange(lon0, lon1 + 1, 5), minor=True, crs=DATA_PROJECTION)
-    ax.set_yticks(np.arange(5, 26, 5), crs=DATA_PROJECTION)
-    ax.set_yticks(np.arange(5, 26, 5), minor=True, crs=DATA_PROJECTION)
+    lat_ticks = np.arange(np.ceil(extent[2] / 5) * 5, np.floor(extent[3] / 5) * 5 + 1, 5)
+    ax.set_yticks(lat_ticks, crs=DATA_PROJECTION)
+    ax.set_yticks(lat_ticks, minor=True, crs=DATA_PROJECTION)
 
     ax.xaxis.set_major_formatter(cticker.LongitudeFormatter())
     ax.yaxis.set_major_formatter(cticker.LatitudeFormatter())
