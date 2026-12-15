@@ -301,6 +301,13 @@ function showToast(msg, severity = 'danger') {
 
 // ─── Variable/Depth dropdown population ──────────────────────────────────────
 
+// A depth token like "0-1000m" is a depth range, i.e. a depth-averaged
+// product, not a single level; label it as such instead of "@ 0-1000m".
+function depthRange(d) {
+  const m = /^(\d+)-(\d+)m$/.exec(d);
+  return m ? `${m[1]}–${m[2]} m` : null;
+}
+
 function populateVarDepth(region) {
   const info = REGION_INFO[region];
   if (!info) return;
@@ -320,7 +327,8 @@ function populateVarDepth(region) {
       for (const d of depths) {
         const opt = document.createElement('option');
         opt.value = `${v}_${d}`;
-        opt.textContent = `${label} @ ${d}`;
+        const range = depthRange(d);
+        opt.textContent = range ? `Depth-Averaged ${label} (${range})` : `${label} @ ${d}`;
         sel.appendChild(opt);
       }
     }
@@ -364,7 +372,9 @@ function updateOverviewDepths(region, variable) {
     const label = document.createElement('label');
     label.className = 'btn btn-outline-grey btn-sm';
     label.setAttribute('for', safeId);
-    label.textContent = depth;
+    const range = depthRange(depth);
+    label.textContent = range ? `Depth-Averaged (${range})` : depth;
+    if (range) label.title = `Depth-averaged over ${range}`;
 
     container.appendChild(input);
     container.appendChild(label);
