@@ -41,7 +41,12 @@ from ioos_model_comparisons.models import (
     espc_uv,
     espc_uv_archive,
 )
-from ioos_model_comparisons.platforms import get_active_gliders, get_argo_floats_by_time, get_goes
+from ioos_model_comparisons.platforms import (
+    get_active_gliders,
+    get_argo_floats_by_time,
+    get_goes,
+    region_bathymetry,
+)
 from ioos_model_comparisons.plotting import (
     plot_model_region_comparison,
     plot_model_region_comparison_streamplot,
@@ -57,7 +62,6 @@ from ioos_model_comparisons.db import (
     log_plots,
     needs_replot,
 )
-from cool_maps.plot import get_bathymetry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -441,12 +445,16 @@ def main():
         except Exception as e:
             logger.error("Failed to load Glider data: %s", e)
 
-    bathy_data = None
+    # Bathymetry per region, not one request for the union of all extents:
+    # a Pacific run mixes 0-360 (Fiji) and -180..180 (Hawaii) longitudes,
+    # whose union isn't a valid box.
+    bathy_by_region = {}
     if conf.bathy:
-        try:
-            bathy_data = get_bathymetry(global_extent)
-        except Exception as e:
-            logger.error("Failed to load bathymetry: %s", e)
+        for rc in region_configs:
+            try:
+                bathy_by_region[rc["folder"]] = region_bathymetry(rc["extent"])
+            except Exception as e:
+                logger.error("Failed to load bathymetry for %s: %s", rc["name"], e)
 
     sst_16 = None
     sst_19 = None
@@ -589,8 +597,8 @@ def main():
                 ]
                 kw["gliders"] = glider_region
 
-            if bathy_data is not None:
-                kw["bathy"] = bathy_data
+            if region["folder"] in bathy_by_region:
+                kw["bathy"] = bathy_by_region[region["folder"]]
 
             # RTOFS vs ESPC
             if gdt_flag and gdt_ts_sub is not None:

@@ -666,4 +666,42 @@ def get_bathymetry(bbox=None):
             }
         )
     return ds
+
+
+GEBCO_URL = 'https://tds.marine.rutgers.edu/thredds/dodsC/other/bathymetry/GEBCO_2023/GEBCO_2023_sub_ice_topo.nc'
+
+
+def region_bathymetry(extent, step=4, pad=0.5, source=GEBCO_URL):
+    """GEBCO bathymetry for one region's map, loaded into memory.
+
+    Handles regions that cross the antimeridian. Their extent is stored in
+    0-360 longitude with lonmax > 180 (Fiji: [139.75, 190.25, ...]), but
+    GEBCO runs -180..180. Such an extent is fetched in two pieces, and the
+    piece east of 180 is shifted by +360, so longitude increases without a
+    jump and contours draw cleanly on the 180-centered map from
+    plotting.region_transform().
+
+    ``step`` thins the 15-arcsecond grid (4 = 1 arcminute), which is plenty
+    for the 100 m / 1000 m isobaths on a regional map and keeps the
+    download small. Returns a Dataset with ``longitude``, ``latitude``,
+    ``z``, the names the plotting functions expect.
+    """
+    lonmin, lonmax, latmin, latmax = extent
+    lonmin, lonmax = lonmin - pad, lonmax + pad
+    lat = slice(max(latmin - pad, -90), min(latmax + pad, 90))
+
+    with xr.open_dataset(source) as ds:
+        def piece(lo, hi, shift=0):
+            z = ds['elevation'].sel(lon=slice(lo, hi), lat=lat)[::step, ::step].load()
+            return z.assign_coords(lon=z.lon + shift)
+
+        if lonmin >= 180:      # entirely east of the antimeridian, in 0-360
+            parts = [piece(lonmin - 360, lonmax - 360, 360)]
+        elif lonmax > 180:     # crosses it
+            parts = [piece(lonmin, 180), piece(-180, lonmax - 360, 360)]
+        else:
+            parts = [piece(lonmin, lonmax)]
+
+    z = xr.concat(parts, dim='lon') if len(parts) > 1 else parts[0]
+    return z.rename(lon='longitude', lat='latitude').to_dataset(name='z')
     
