@@ -7,7 +7,7 @@ import responses
 
 from conftest import BASE
 
-KEYS = {"copernicus", "espc", "three_model", "eccofs", "nesdis", "goes16", "goes19"}
+KEYS = {"copernicus", "espc", "espc_cmems", "three_model", "eccofs", "nesdis", "goes16", "goes19"}
 GOM = "maps/gulf_of_mexico/temperature_0m/2026/10/gulf-of-mexico_2026-10-12T060000Z_temperature-0m_"
 
 

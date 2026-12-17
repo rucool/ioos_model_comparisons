@@ -32,8 +32,11 @@ def test_map_panels_injected_per_region(app_module, client):
     html = client.get("/").get_data(as_text=True)
     panels = json.loads(re.search(r"const MAP_PANELS = (\{.*?\});\n", html).group(1))
     assert panels["Fiji"]["ocean_heat_content"] == ["three_model"]
-    assert panels["Guam"]["temperature_0m"] == ["copernicus", "espc", "goes16", "goes19"]
-    assert not any("espc_cmems" in keys for vds in panels.values() for keys in vds.values())
+    assert panels["Guam"]["temperature_0m"] == ["copernicus", "espc", "espc_cmems", "goes16", "goes19"]
+    assert panels["Fiji"]["currents_0-1000m"][:3] == ["copernicus", "espc", "espc_cmems"]
+    assert "espc_cmems" not in panels["Guam"].get("ocean_heat_content", [])
+    assert all(r in ("Guam", "Fiji") for r, vds in panels.items()
+               if any("espc_cmems" in keys for keys in vds.values()))
     assert "Caribbean: Windward Islands" in panels
 
 
