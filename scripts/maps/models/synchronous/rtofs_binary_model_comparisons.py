@@ -49,6 +49,7 @@ from ioos_model_comparisons.plotting import (
     region_transform,
 )
 from ioos_model_comparisons.regions import currents_plot_depths, region_config
+from ioos_model_comparisons.registry import load_registry
 from ioos_model_comparisons.db import (
     apply_colorbar_overrides,
     ensure_plot_index,
@@ -276,18 +277,28 @@ def process_sst_data(sst_data, extent, ctime):
         return None
 
 
-def _mc_records(region, ts_dt, m2):
+# CMEMS vs ESPC (no RTOFS): drawn by this script with the same plotting
+# functions as the RTOFS pairs, CMEMS on the left, for the regions
+# comparisons.yml gives the "cmems-vs-espc" comparison (Guam, Fiji).
+CMEMS_ESPC = "cmems-vs-espc"
+
+
+def _cmems_espc_applies(region) -> bool:
+    return plot_espc and plot_cmems and load_registry().comparison_applies(CMEMS_ESPC, region["folder"])
+
+
+def _mc_records(region, ts_dt, m2, m1="rtofs"):
     return [
         {"region": region["name"], "timestamp": ts_dt, "plot_type": "model_comparison",
-         "variable": k, "depth": de["depth"], "model1": "rtofs", "model2": m2}
+         "variable": k, "depth": de["depth"], "model1": m1, "model2": m2}
         for k, dl in region["variables"].items() for de in dl
     ]
 
 
-def _sp_records(region, ts_dt, m2):
+def _sp_records(region, ts_dt, m2, m1="rtofs"):
     return [
         {"region": region["name"], "timestamp": ts_dt, "plot_type": "streamplot",
-         "variable": "currents", "depth": depth, "model1": "rtofs", "model2": m2}
+         "variable": "currents", "depth": depth, "model1": m1, "model2": m2}
         for depth in currents_plot_depths(region["currents"])
     ]
 
@@ -308,21 +319,23 @@ def _expected_plot_keys(ctime, region, has_sst16, has_sst19) -> set:
 
     model_pairs = []
     if plot_espc:
-        model_pairs.append("espc")
+        model_pairs.append(("rtofs", "espc"))
     if plot_cmems:
-        model_pairs.append("cmems")
+        model_pairs.append(("rtofs", "cmems"))
     if plot_amseas:
-        model_pairs.append("amseas")
+        model_pairs.append(("rtofs", "amseas"))
+    if _cmems_espc_applies(region):
+        model_pairs.append(("cmems", "espc"))
 
-    for m2 in model_pairs:
+    for m1, m2 in model_pairs:
         for k, depth_list in region["variables"].items():
             for depth_entry in depth_list:
-                keys.add((rname, tstr_k, "model_comparison", k, depth_entry["depth"], "rtofs", m2))
+                keys.add((rname, tstr_k, "model_comparison", k, depth_entry["depth"], m1, m2))
 
     if region.get("currents", {}).get("bool"):
-        for m2 in model_pairs:
+        for m1, m2 in model_pairs:
             for depth in currents_plot_depths(region["currents"]):
-                keys.add((rname, tstr_k, "streamplot", "currents", depth, "rtofs", m2))
+                keys.add((rname, tstr_k, "streamplot", "currents", depth, m1, m2))
 
     for sat in (["GOES16"] if has_sst16 else []) + (["GOES19"] if has_sst19 else []):
         keys.add((rname, tstr_k, "sst", "temperature", 0, "rtofs", sat))
@@ -615,6 +628,25 @@ def main():
                     logger.info("Plotted RTOFS vs CMEMS currents for %s @ %s", region_name, ctime)
                 except Exception as e:
                     logger.error("Failed RTOFS vs CMEMS currents: %s", e, exc_info=True)
+
+            # CMEMS vs ESPC (CMEMS on the left; files are ..._cmems-vs-espc.png)
+            if cdt_flag and cdt is not None and gdt_flag and _cmems_espc_applies(region):
+                if gdt_ts_sub is not None:
+                    try:
+                        plot_model_region_comparison(cdt, gdt_ts_sub, region, **kw)
+                        total_plots += 1
+                        pending_logs.extend(_mc_records(region, ts_dt, "espc", m1="cmems"))
+                        logger.info("Plotted CMEMS vs ESPC TS for %s @ %s", region_name, ctime)
+                    except Exception as e:
+                        logger.error("Failed CMEMS vs ESPC TS: %s", e, exc_info=True)
+                if gdt_uv_sub is not None:
+                    try:
+                        plot_model_region_comparison_streamplot(cdt, gdt_uv_sub, region, **kw)
+                        total_plots += 1
+                        pending_logs.extend(_sp_records(region, ts_dt, "espc", m1="cmems"))
+                        logger.info("Plotted CMEMS vs ESPC currents for %s @ %s", region_name, ctime)
+                    except Exception as e:
+                        logger.error("Failed CMEMS vs ESPC currents: %s", e, exc_info=True)
 
             # RTOFS vs AMSEAS
             if amt_flag and amt_sub is not None:

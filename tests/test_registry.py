@@ -56,6 +56,11 @@ def test_comparison_rules():
     assert reg.comparison_applies("rtofs-vs-eccofs", "gulf_of_mexico")
     assert not reg.comparison_applies("rtofs-vs-goes16", "gulf_of_mexico", "salinity_0m")
     assert not reg.comparison_applies("nope", "gulf_of_mexico")
+    # CMEMS vs ESPC (rtofs_binary_model_comparisons.py) is drawn for Guam and Fiji only.
+    assert reg.comparison_applies("cmems-vs-espc", "guam")
+    assert reg.comparison_applies("cmems-vs-espc", "fiji")
+    assert not reg.comparison_applies("cmems-vs-espc", "hawaii")
+    assert reg.comparisons_for_model_ids(["cmems", "espc"]) == "cmems-vs-espc"
 
 
 def test_boxes_resolve_extent_from_and_labels():

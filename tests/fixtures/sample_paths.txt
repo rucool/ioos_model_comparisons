@@ -299,4 +299,7 @@ profiles/gliders/2026/08-02/SG276-20260630T1502_20260802_to_20260803_400m.png
 profiles/gulf_gliders/2026/06-06/sg622-20250514T0000_20250606_to_20250607_1000m.png
 profiles/gulf_gliders/2026/10-14/ng288-20250815T0000_20251014_to_20251015_1000m.png
 maps/guam/currents_0-1000m/2026/12/guam_2026-12-09T000000Z_currents-0-1000m_rtofs-vs-espc.png
+maps/guam/currents_0-1000m/2026/12/guam_2026-12-18T000000Z_currents-0-1000m_cmems-vs-espc.png
+maps/guam/currents_0-1000m/2026/12/guam_2026-12-18T000000Z_currents-0-1000m_espc-vs-cmems.png
+maps/fiji/temperature_0m/2026/12/fiji_2026-12-18T000000Z_temperature-0m_cmems-vs-espc.png
 maps/gulf_of_mexico/currents_0-1000m/2026/12/gulf_of_mexico_2026-12-09T000000Z_currents-0-1000m_rtofs-vs-cmems.png

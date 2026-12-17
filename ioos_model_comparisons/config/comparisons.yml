@@ -15,7 +15,13 @@ comparisons:
   rtofs-vs-espc:
     models: [rtofs, espc]
   espc-vs-cmems:
+    # Standalone espc-cmems_{guam,fiji}.py maps (ESPC on the left), up to 2026-12-17.
     models: [espc, cmems]
+  cmems-vs-espc:
+    # rtofs_binary_model_comparisons.py, same layout as the RTOFS maps, CMEMS
+    # on the left. Only these regions get it.
+    models: [cmems, espc]
+    regions: {include: [guam, fiji]}
   rtofs-vs-espc-vs-cmems:
     # Fiji's single combined three-model OHC image.
     models: [rtofs, espc, cmems]
@@ -55,13 +61,14 @@ map_panels:
     short: ESPC
     comparisons: [rtofs-vs-espc]
     exclude: [{region: fiji, var_depth: ocean_heat_content}]
-  # ESPC-vs-CMEMS (no RTOFS): Guam and Fiji only, from espc-cmems_{guam,fiji}.py
-  # (temperature, salinity, currents; no OHC). Off the portal 2026-10-21,
-  # back 2026-12-17.
+  # CMEMS vs. ESPC (no RTOFS): Guam and Fiji only (temperature, salinity,
+  # currents; no OHC). Off the portal 2026-10-21, back 2026-12-17. New maps
+  # are cmems-vs-espc; the older espc-vs-cmems archive fills in before that.
+  # Key kept as espc_cmems (never rename panel keys).
   - key: espc_cmems
-    label: ESPC vs. CMEMS
-    short: ESPC vs CMEMS
-    comparisons: [espc-vs-cmems]
+    label: CMEMS vs. ESPC
+    short: CMEMS vs ESPC
+    comparisons: [cmems-vs-espc, espc-vs-cmems]
     regions: {include: [guam, fiji]}
     var_depths: {exclude: [ocean_heat_content]}
   # Fiji's Ocean Heat Content is only published as one combined three-model

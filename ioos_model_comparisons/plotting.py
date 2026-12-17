@@ -3268,7 +3268,9 @@ def plot_model_region_comparison_streamplot(ds1, ds2, region,
                         f"or to the seafloor where the water is shallower.")
         else:
             print(f"Plotting currents @ {depth}m")
-            ds1_depth = ds1.sel(depth=depth)
+            # Nearest level: RTOFS has the exact depth, but CMEMS (on the
+            # left in CMEMS vs ESPC) only has levels like 0.49 m.
+            ds1_depth = ds1.sel(depth=depth, method='nearest')
 
             try:
                 ds2_depth = ds2.sel(depth=depth, method='nearest')

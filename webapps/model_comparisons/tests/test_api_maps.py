@@ -63,6 +63,22 @@ def test_fiji_ohc_combined_image(client, seed, monkeypatch):
     assert data["espc"]["url"] is None
 
 
+def test_cmems_espc_panel_prefers_new_layout(client, seed, monkeypatch):
+    # New maps (rtofs_binary script, CMEMS left) are cmems-vs-espc; the older
+    # standalone espc-vs-cmems maps still fill the panel where nothing newer exists.
+    monkeypatch.setenv("DISCOVERY_BACKEND", "catalog")
+    d = "maps/guam/temperature_0m/2026/12/guam_2026-12-18T{}Z_temperature-0m_{}.png"
+    new, old = d.format("000000", "cmems-vs-espc"), d.format("000000", "espc-vs-cmems")
+    only_old = d.format("060000", "espc-vs-cmems")
+    seed(new, old, only_old)
+    q = {"region": "Guam", "date": "2026-12-18"}
+    data = _maps(client, time="00Z", **q).get_json()
+    assert data["espc_cmems"]["available"] and data["espc_cmems"]["url"] == BASE + new
+    assert data["espc_cmems"]["label"] == "CMEMS vs. ESPC"
+    data = _maps(client, time="06Z", **q).get_json()
+    assert data["espc_cmems"]["available"] and data["espc_cmems"]["url"] == BASE + only_old
+
+
 def test_auto_falls_back_to_legacy_when_mongo_down(client, rsps, monkeypatch):
     monkeypatch.setenv("DISCOVERY_BACKEND", "auto")
     rsps.add(responses.HEAD, BASE + GOM + "rtofs-vs-espc.png", status=200)
