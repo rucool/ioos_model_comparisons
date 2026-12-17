@@ -31,7 +31,7 @@ from oceans.ocfis import uv2spdir
 
 import ioos_model_comparisons.configs as conf
 from cool_maps.plot import create, get_bathymetry
-from ioos_model_comparisons.calc import lon180to360, lon360to180
+from ioos_model_comparisons.calc import depth_average_uv, lon180to360, lon360to180
 from ioos_model_comparisons.models import CMEMS, espc_ts, espc_uv
 from ioos_model_comparisons.platforms import (
     ARGO_GOOD_QC_FLAGS,
@@ -43,11 +43,16 @@ from ioos_model_comparisons.platforms import (
 from ioos_model_comparisons.plotting import (
     GUAM_REGION_MARKERS,
     cmaps,
+    currents_colorbar_levels,
     map_add_currents,
     map_add_eez,
     plot_regional_assets_single_color,
 )
-from ioos_model_comparisons.regions import region_config
+from ioos_model_comparisons.regions import (
+    currents_depth_average,
+    currents_plot_depths,
+    region_config,
+)
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -306,8 +311,9 @@ def plot_guam_streamplot(ds_espc_uv, ds_cmems, region,
     coarsen_cfg = cdict.get('coarsen', {})
     stream_kwargs = cdict.get('kwargs', {})
 
-    for depth in cdict['depths']:
-        logger.info(f"Plotting currents @ {depth}m")
+    # Every configured depth, plus the depth-averaged map ("0-1000" token)
+    # when the region sets currents.depth_average -- same as the main maps.
+    for depth in currents_plot_depths(cdict):
 
         save_dir = path_save / f"currents_{depth}m" / f"{year}/{month}"
         os.makedirs(save_dir, exist_ok=True)
@@ -322,37 +328,49 @@ def plot_guam_streamplot(ds_espc_uv, ds_cmems, region,
             logger.info(f"{save_file} exists. Skipping.")
             continue
 
-        try:
-            espc_depth = ds_espc_uv.sel(depth=depth, method='nearest')
-        except Exception as e:
-            logger.error(f"Could not select ESPC currents @ {depth}m: {e}")
-            continue
-
-        try:
-            cmems_depth = ds_cmems.sel(depth=depth, method='nearest')
-        except Exception as e:
-            logger.warning(f"Could not select CMEMS currents @ {depth}m (trying without method): {e}")
-            try:
-                cmems_depth = ds_cmems
-            except Exception:
+        if isinstance(depth, str):
+            dmin, dmax = currents_depth_average(cdict)
+            logger.info(f"Plotting depth-averaged currents {dmin}-{dmax} m")
+            espc_depth = depth_average_uv(ds_espc_uv, dmin, dmax)
+            cmems_depth = depth_average_uv(ds_cmems, dmin, dmax)
+            if espc_depth is None or cmems_depth is None:
+                logger.warning(f"{sname}: no depth range to average over. Skipping.")
                 continue
+            title = f"Depth-Averaged Currents ({dmin}-{dmax} m)"
+            # depth_average_uv skips depths below the seafloor, so shallow
+            # columns are averaged over less than the full range; say so.
+            footnote = (f"Currents are averaged from {dmin} m to {dmax} m, "
+                        f"or to the seafloor where the water is shallower.")
+        else:
+            logger.info(f"Plotting currents @ {depth}m")
+            try:
+                espc_depth = ds_espc_uv.sel(depth=depth, method='nearest')
+            except Exception as e:
+                logger.error(f"Could not select ESPC currents @ {depth}m: {e}")
+                continue
+
+            try:
+                cmems_depth = ds_cmems.sel(depth=depth, method='nearest')
+            except Exception as e:
+                logger.warning(f"Could not select CMEMS currents @ {depth}m (trying without method): {e}")
+                cmems_depth = ds_cmems
+            title = f"Currents ({depth} m)"
+            footnote = None
 
         _, mag_espc = uv2spdir(espc_depth['u'], espc_depth['v'])
         _, mag_cmems = uv2spdir(cmems_depth['u'], cmems_depth['v'])
-
-        if depth == 1500:
-            levels = np.arange(0, 0.4, 0.05)
-        else:
-            lims = cdict['limits']
-            levels = np.arange(lims[0], lims[1] + lims[2], lims[2])
 
         qargs = {
             'transform': DATA_PROJECTION,
             'transform_first': True,
             'cmap': cmocean.cm.speed,
             'extend': 'max',
-            'levels': levels,
         }
+        # Per-depth limits from the region YAML (limits_by_depth, or
+        # depth_average.limits for the averaged map), else currents.limits.
+        levels = currents_colorbar_levels(cdict, depth)
+        if levels is not None:
+            qargs['levels'] = levels
 
         fig, ax1, ax2 = _build_figure()
 
@@ -395,8 +413,12 @@ def plot_guam_streamplot(ds_espc_uv, ds_cmems, region,
         cb.set_label('Current Speed (m/s)', fontsize=12, fontweight='bold')
 
         axes_top = max(ax.get_position().y1 for ax in [ax1, ax2])
-        fig.suptitle(f"Currents ({depth} m) — {time_str}", fontsize=18, fontweight='bold',
+        fig.suptitle(f"{title} — {time_str}", fontsize=18, fontweight='bold',
                      y=axes_top + 0.08)
+        # Small footnote under everything (savefig's tight bbox takes it in).
+        if footnote:
+            fig.text(0.01, 0, footnote, ha="left", va="top", fontsize=9,
+                     style="italic", color="0.3")
 
         fig.savefig(save_file, dpi=dpi, bbox_inches='tight', pad_inches=0.1)
         plt.close(fig)

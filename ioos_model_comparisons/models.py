@@ -243,6 +243,11 @@ def espc_uv(rename=False):
     # ds["water_temp"] = ds_ts["water_temp"]
     # ds["salinity"] = ds_ts["salinity"]
 
+    # The uv aggregation can split its variables across 'time' and 'time1'
+    # too (seen December 2026: water_u on time, water_v on time1), which
+    # leaves v with every forecast hour after a .sel(time=...).
+    ds = _fold_time1(ds)
+
     ds.attrs['model'] = 'ESPC'
 
     if rename:
@@ -255,6 +260,51 @@ def espc_uv(rename=False):
         )
 
     return ds
+
+def _fold_time1(ds):
+    """Put every variable of an ESPC FMRC "best" dataset on one 'time' axis.
+
+    The aggregation sometimes hands back two time axes, with some variables
+    on 'time' and others on 'time1' (ts: water_temp on time1, salinity on
+    time). Left alone, a .sel(time=...) only collapses the 'time' variables
+    and the rest keep every forecast hour. Fold time1 back into time so one
+    .sel reduces them all.
+    """
+    if "time1" not in ds.dims:
+        return ds
+    if "time" not in ds.dims:
+        return ds.rename({"time1": "time"})
+
+    time_vals = ds["time"].values
+    time1_vals = ds["time1"].values
+    if not np.array_equal(time1_vals, time_vals):
+        # THREDDS occasionally publishes 'time' and 'time1' a step or two
+        # out of sync (e.g. one axis has a trailing forecast hour the
+        # other hasn't posted yet). Rather than fail outright, fold on
+        # whatever timestamps both axes actually share.
+        common = np.intersect1d(time_vals, time1_vals)
+        if common.size == 0:
+            raise ValueError(
+                "ESPC 'time' and 'time1' axes share no timestamps -- "
+                "cannot fold them into a single time dimension."
+            )
+        logger.warning(
+            "ESPC 'time' (%d) and 'time1' (%d) axes differ -- folding on "
+            "%d shared timestamp(s) and dropping the rest.",
+            time_vals.size, time1_vals.size, common.size,
+        )
+        ds = ds.sel(time=common, time1=common)
+    drop = [v for v in ("time_offset", "time1_offset", "time1_run")
+            if v in ds.variables]
+    ds = ds.drop_vars(drop)
+    return xr.Dataset(
+        {
+            name: da.rename({"time1": "time"}) if "time1" in da.dims else da
+            for name, da in ds.data_vars.items()
+        },
+        attrs=ds.attrs,
+    )
+
 
 def _open_cf_dataset_sanitize_time(url, drop_variables=None, chunks=None):
     # THREDDS FMRC aggregations occasionally leak an unmasked fill value (e.g. ~-6.4e270) into the time axis, which blows up CF decoding for the whole dataset.
@@ -297,40 +347,7 @@ def espc_ts(rename=False, chunks=None):
     # ds["water_temp"] = ds_ts["water_temp"]
     # ds["salinity"] = ds_ts["salinity"]
 
-    # The FMRC "best" aggregation hands back two time axes and puts water_temp
-    # on time1 while salinity stays on time. Left alone, a .sel(time=...)
-    # only collapses salinity and temperature keeps every forecast hour. Fold
-    # time1 back into time so one .sel reduces both.
-    if "time1" in ds.dims:
-        time_vals = ds["time"].values
-        time1_vals = ds["time1"].values
-        if not np.array_equal(time1_vals, time_vals):
-            # THREDDS occasionally publishes 'time' and 'time1' a step or two
-            # out of sync (e.g. one axis has a trailing forecast hour the
-            # other hasn't posted yet). Rather than fail outright, fold on
-            # whatever timestamps both axes actually share.
-            common = np.intersect1d(time_vals, time1_vals)
-            if common.size == 0:
-                raise ValueError(
-                    "ESPC 'time' and 'time1' axes share no timestamps -- "
-                    "cannot fold them into a single time dimension."
-                )
-            logger.warning(
-                "ESPC 'time' (%d) and 'time1' (%d) axes differ -- folding on "
-                "%d shared timestamp(s) and dropping the rest.",
-                time_vals.size, time1_vals.size, common.size,
-            )
-            ds = ds.sel(time=common, time1=common)
-        drop = [v for v in ("time_offset", "time1_offset", "time1_run")
-                if v in ds.variables]
-        ds = ds.drop_vars(drop)
-        ds = xr.Dataset(
-            {
-                name: da.rename({"time1": "time"}) if "time1" in da.dims else da
-                for name, da in ds.data_vars.items()
-            },
-            attrs=ds.attrs,
-        )
+    ds = _fold_time1(ds)
 
     ds.attrs['model'] = 'ESPC'
 
