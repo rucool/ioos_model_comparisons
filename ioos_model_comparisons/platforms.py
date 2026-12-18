@@ -235,16 +235,18 @@ def get_active_gliders(bbox=None, t0=None, t1=dt.date.today(), variables=None,
 
     search_url = e.get_search_url(search_for=None, response='csv', **kw)
 
+    # Fetch the search with a timeout: pd.read_csv(url) has none, and a
+    # search NGDAC never answered hung the hourly RTOFS binary cron for
+    # good (three stuck runs on 2026-12-18). ERDDAP answers 404 when
+    # nothing matches.
     try:
-        # Grab the results
-        search = pd.read_csv(search_url)
-    except uHTTPError as error:
+        resp = httpx.get(search_url, timeout=timeout, follow_redirects=True)
+        if resp.status_code == 404:
+            return pd.DataFrame()
+        resp.raise_for_status()
+        search = pd.read_csv(io.StringIO(resp.text))
+    except (httpx.HTTPError, uHTTPError, URLError) as error:
         print(f"{inspect.currentframe().f_code.co_name} - Error: {error}")
-        # return empty dataframe if there are no results
-        return pd.DataFrame()
-    except URLError as error:
-        print(f"{inspect.currentframe().f_code.co_name} - Error: {error}")
-        # return empty dataframe if there are no results
         return pd.DataFrame()
 
     # Extract the IDs
